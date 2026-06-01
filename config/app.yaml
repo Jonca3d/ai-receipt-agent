@@ -1,0 +1,22 @@
+app:
+  name: "ReceiptFlow AI"
+  version: "0.1.0"
+  environment: "development"
+
+database:
+  url: "postgresql+psycopg2://postgres:postgres@localhost:5432/receiptflow"
+  echo: false
+
+qdrant:
+  url: "http://localhost:6333"
+  api_key: ""
+
+ollama:
+  base_url: "http://localhost:11434"
+
+storage:
+  type: "local"
+  local_path: "./data/storage"
+
+redis:
+  url: "redis://localhost:6379/0"

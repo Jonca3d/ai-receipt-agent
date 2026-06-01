@@ -1,0 +1,23 @@
+receipt_detection:
+  min_confidence: 0.70
+
+pattern_matching:
+  min_similarity: 0.82
+  strong_similarity: 0.90
+
+json_extraction:
+  max_attempts: 3
+
+normalization:
+  exact_match_confidence: 1.0
+  qdrant_auto_accept_confidence: 0.85
+  llm_auto_accept_confidence: 0.88
+  hitl_below_confidence: 0.70
+
+categorization:
+  item_min_confidence: 0.70
+  avg_min_confidence: 0.80
+
+totals:
+  tolerance_amount: 0.02
+  require_hitl_on_large_difference: true

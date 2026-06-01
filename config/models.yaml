@@ -1,0 +1,13 @@
+# Укажите модели из `ollama list`. Если модели нет — будет выбрана default_model
+# или первая доступная в Ollama.
+default_model: "gemma4:e4b"
+
+tasks:
+  classify_receipt:
+    model: "gemma4:e4b"
+  extract_items:
+    model: "qwen3:1.7b"
+  extract_metadata:
+    model: "gemma4:e4b"
+  assign_categories:
+    model: "gemma4:e4b"
