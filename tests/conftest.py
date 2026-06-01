@@ -21,3 +21,25 @@ def in_memory_db(monkeypatch):
 
     monkeypatch.setattr(database_module, "engine", test_engine)
     monkeypatch.setattr(db_service_module, "engine", test_engine)
+
+    import receiptflow.agents.resolve_hitl as resolve_hitl_module
+
+    monkeypatch.setattr(resolve_hitl_module, "engine", test_engine)
+
+
+@pytest.fixture(autouse=True)
+def disable_qdrant_in_tests(monkeypatch):
+    from receiptflow.config import settings
+
+    monkeypatch.setattr(settings, "qdrant_url", "")
+
+
+@pytest.fixture(autouse=True)
+def force_ollama_provider(monkeypatch):
+    from receiptflow.config import settings
+    from receiptflow.llm import model_registry as model_registry_module
+    from receiptflow.llm import runner as runner_module
+
+    monkeypatch.setattr(settings, "llm_provider", "ollama")
+    runner_module.reset_llm_client()
+    model_registry_module.reset_model_registry()

@@ -24,7 +24,8 @@ def validate_json(state: ReceiptState) -> dict:
                 "json_valid": False,
                 "validation_errors": errors,
                 "needs_user_input": True,
-                "hitl_reason": "Не удалось извлечь корректные данные из чека после 3 попыток."
+                "hitl_reason": "Не удалось извлечь корректные данные из чека после 3 попыток.",
+                "hitl_stage": "extraction",
             }
         else:
             return {"json_valid": False, "validation_errors": errors}

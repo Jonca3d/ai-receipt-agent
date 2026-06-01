@@ -3,9 +3,11 @@ from pathlib import Path
 
 import yaml
 
+from receiptflow.agents._prompts import merge_prompt_tracking
 from receiptflow.graph.state import ReceiptState
 from receiptflow.llm.llm_response_schemas import CategoryAssignmentResponse
 from receiptflow.llm.runner import get_llm_client, get_model_for_task, use_mock_llm
+from receiptflow.utils.thresholds import get_threshold
 
 _CATEGORIES_PATH = Path(__file__).resolve().parents[3] / "config" / "categories.yaml"
 
@@ -67,8 +69,16 @@ def categorize_items(state: ReceiptState) -> dict:
         categorized.append(copy)
 
     avg_conf = sum(confidences) / len(confidences) if confidences else None
-    return {
+    min_avg = get_threshold("categorization", "avg_min_confidence", default=0.80)
+    result_payload = {
         "items_with_categories": categorized,
         "avg_category_confidence": avg_conf,
         "extracted_json": categorized,
     }
+    if not use_mock_llm():
+        result_payload.update(merge_prompt_tracking(state, "assign_categories", prompt, model))
+    if avg_conf is not None and avg_conf < min_avg:
+        result_payload["needs_user_input"] = True
+        result_payload["hitl_reason"] = "Низкая уверенность в категориях"
+        result_payload["hitl_stage"] = "categories"
+    return result_payload

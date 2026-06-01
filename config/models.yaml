@@ -1,13 +1,29 @@
-# Укажите модели из `ollama list`. Если модели нет — будет выбрана default_model
-# или первая доступная в Ollama.
-default_model: "gemma4:e4b"
+# Модели по провайдерам. Для Ollama — имена из `ollama list`.
+# Для OpenRouter — ID моделей с openrouter.ai/models
 
-tasks:
-  classify_receipt:
-    model: "gemma4:e4b"
-  extract_items:
-    model: "qwen3:1.7b"
-  extract_metadata:
-    model: "gemma4:e4b"
-  assign_categories:
-    model: "gemma4:e4b"
+embeddings:
+  model: "nomic-embed-text"
+
+ollama:
+  default_model: "gemma4:e4b"
+  tasks:
+    classify_receipt:
+      model: "gemma4:e4b"
+    extract_items:
+      model: "qwen3:1.7b"
+    extract_metadata:
+      model: "gemma4:e4b"
+    assign_categories:
+      model: "gemma4:e4b"
+
+openrouter:
+  default_model: "poolside/laguna-m.1:free"
+  tasks:
+    classify_receipt:
+      model: "poolside/laguna-m.1:free"
+    extract_items:
+      model: "poolside/laguna-m.1:free"
+    extract_metadata:
+      model: "poolside/laguna-m.1:free"
+    assign_categories:
+      model: "poolside/laguna-m.1:free"

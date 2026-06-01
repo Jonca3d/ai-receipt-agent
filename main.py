@@ -1,13 +1,17 @@
 import argparse
 import asyncio
 import sys
+import uuid
 from datetime import UTC, datetime
 
+from receiptflow.cli.confirm import ask_final_confirmation, display_final_summary
+from receiptflow.cli.hitl import run_graph_with_hitl
 from receiptflow.config import settings
-from receiptflow.db.database import create_db_and_tables
 from receiptflow.graph.state import ReceiptState
 from receiptflow.graph.workflow import create_workflow
 from receiptflow.llm.runner import get_llm_client
+from receiptflow.services.health_service import check_postgres, check_qdrant
+from receiptflow.services.persist_service import persist_confirmed_receipt
 
 
 async def run_cli(image_path: str | None, text: str | None, debug: bool) -> None:
@@ -19,23 +23,56 @@ async def run_cli(image_path: str | None, text: str | None, debug: bool) -> None
 
     print(f"Запуск в режиме: {settings.app_mode}")
     print(f"БД: {settings.database_url}")
-    print(f"Ollama: {settings.ollama_base_url}")
+    print(f"Qdrant: {settings.qdrant_url if settings.uses_qdrant else '(не настроен)'}")
+    print(f"LLM provider: {settings.llm_provider}")
+    if settings.uses_openrouter:
+        print(f"OpenRouter: {settings.openrouter_base_url}")
+    else:
+        print(f"Ollama: {settings.ollama_base_url}")
     if debug:
         print("Отладка CLI: включена (вывод состояния узлов и LLM in/out)")
 
+    pg_ok, pg_msg = check_postgres()
+    if pg_ok:
+        print(f"PostgreSQL/SQLite: OK ({pg_msg})")
+    else:
+        print(f"Ошибка БД: {pg_msg}")
+        sys.exit(1)
+
+    if settings.uses_sqlite:
+        from receiptflow.db.database import create_db_and_tables
+
+        create_db_and_tables()
+
+    qdrant_ok, qdrant_msg = check_qdrant()
+    if settings.uses_qdrant:
+        if qdrant_ok:
+            print(f"Qdrant: OK ({qdrant_msg})")
+            print(
+                f"Embeddings (Ollama): {settings.ollama_base_url}, модель {settings.embedding_model}"
+            )
+        else:
+            print(f"Предупреждение: Qdrant недоступен ({qdrant_msg}). Паттерны не будут сохранены.")
+
     client = get_llm_client()
     if not client.is_available():
-        print(
-            "Ошибка: Ollama недоступна. Запустите `ollama serve` и загрузите модель "
-            "(см. config/models.yaml)."
-        )
+        if settings.uses_openrouter:
+            print(
+                "Ошибка: OpenRouter недоступен. Задайте OPENROUTER_API_KEY в .env "
+                "(см. https://openrouter.ai/keys)."
+            )
+        else:
+            print(
+                "Ошибка: Ollama недоступна. Запустите `ollama serve` и загрузите модель "
+                "(см. config/models.yaml)."
+            )
         sys.exit(1)
 
     from receiptflow.llm.model_registry import get_model_registry
 
     registry = get_model_registry()
     available = registry.list_available_models()
-    if not available:
+    if not available and not settings.uses_openrouter:
         print("Ошибка: в Ollama нет загруженных моделей. Выполните `ollama pull gemma4:e4b`.")
         sys.exit(1)
     for task in ("classify_receipt", "extract_metadata", "extract_items", "assign_categories"):
@@ -45,10 +82,6 @@ async def run_cli(image_path: str | None, text: str | None, debug: bool) -> None
             print(f"Модель для {task}: {req_name} → {resolved} (fallback)")
         else:
             print(f"Модель для {task}: {resolved}")
-
-    if settings.database_url.startswith("sqlite"):
-        print("Инициализация SQLite БД...")
-        create_db_and_tables()
 
     workflow = create_workflow()
 
@@ -76,46 +109,33 @@ async def run_cli(image_path: str | None, text: str | None, debug: bool) -> None
         source_file_uri=image_path if image_path else None,
         extraction_attempts=0,
         currency="RUB",
+        successful_prompts={},
+        llm_models_used={},
     )
 
-    print("Запуск графа обработки (локальная LLM)...")
-    result = workflow.invoke(initial_state)
+    print(f"Запуск графа обработки ({settings.llm_provider})...")
+    thread_id = f"cli-{uuid.uuid4()}"
+    result = run_graph_with_hitl(workflow, initial_state, thread_id)
 
-    print("\n=== Результат обработки ===")
-    if result.get("is_receipt"):
-        print(f"Магазин: {result.get('store_name') or '—'}")
-        print(f"Дата: {result.get('receipt_datetime') or '—'}")
-        print(
-            f"Итог чека: {result.get('receipt_total_amount')} "
-            f"{result.get('currency', 'RUB')}"
-        )
-        if result.get("items_total_amount") is not None:
-            print(f"Сумма позиций: {result.get('items_total_amount')}")
-            matched = result.get("is_total_matched")
-            print(f"Сверка итога: {'совпадает' if matched else 'не совпадает'}")
+    if result.get("user_rejected"):
+        print("\nОбработка отменена пользователем.")
+        return
 
-        items = result.get("items_with_categories") or result.get("extracted_json", [])
-        if items:
-            print("\nПозиции:")
-            for i, item in enumerate(items, 1):
-                category = item.get("category", "—")
-                print(
-                    f"{i}. {item.get('name')} — {item.get('total_price')} "
-                    f"{result.get('currency', 'RUB')} — {category}"
-                )
+    if not result.get("is_receipt"):
+        display_final_summary(result)
+        return
 
-        if result.get("receipt_id"):
-            db_path = settings.database_url.replace("sqlite:///", "")
-            print(f"\nСохранено в БД: receipt_id={result.get('receipt_id')}, файл={db_path}")
-
-        if result.get("is_total_matched") is False:
-            print("\nВНИМАНИЕ: Сумма позиций не совпадает с итогом чека!")
-            for warning in result.get("total_reconciliation_warnings", []):
-                print(f"- {warning}")
+    display_final_summary(result)
+    if ask_final_confirmation():
+        result["user_confirmed"] = True
+        ids = persist_confirmed_receipt(result)
+        print(f"\nСохранено в БД: receipt_id={ids['receipt_id']}")
+        if ids.get("pattern_id"):
+            print(f"Паттерн сохранён в Qdrant: pattern_id={ids['pattern_id']}")
+        elif settings.uses_qdrant and not qdrant_ok:
+            print("Qdrant недоступен — паттерн не сохранён.")
     else:
-        print("Текст не распознан как чек.")
-        for warning in result.get("warnings", []):
-            print(f"- {warning}")
+        print("\nСохранение отменено.")
 
 
 def main() -> None:

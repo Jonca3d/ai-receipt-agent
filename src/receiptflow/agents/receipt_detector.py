@@ -1,3 +1,4 @@
+from receiptflow.agents._prompts import merge_prompt_tracking
 from receiptflow.agents._text import get_receipt_text
 from receiptflow.graph.state import ReceiptState
 from receiptflow.llm.llm_response_schemas import ReceiptCheckResponse
@@ -15,7 +16,8 @@ def check_receipt(state: ReceiptState) -> dict:
     client = get_llm_client()
     if not client.is_available():
         raise ConnectionError(
-            f"Ollama недоступна по адресу {client.base_url}. Запустите Ollama или задайте OLLAMA_BASE_URL."
+            f"LLM-провайдер «{client.provider_name}» недоступен. "
+            "Проверьте настройки в .env (OLLAMA_BASE_URL или OPENROUTER_API_KEY)."
         )
 
     prompt = client.render_prompt("check_receipt.jinja2", text=text)
@@ -32,4 +34,5 @@ def check_receipt(state: ReceiptState) -> dict:
         "is_receipt": result.is_receipt,
         "receipt_detection_confidence": result.confidence,
         "warnings": [] if result.is_receipt else [result.reason],
+        **merge_prompt_tracking(state, "classify_receipt", prompt, model),
     }

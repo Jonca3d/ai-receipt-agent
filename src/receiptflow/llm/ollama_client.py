@@ -19,6 +19,8 @@ _TEMPLATES_DIR = Path(__file__).resolve().parent / "prompt_templates"
 
 
 class OllamaClient:
+    provider_name = "ollama"
+
     def __init__(
         self,
         base_url: str | None = None,

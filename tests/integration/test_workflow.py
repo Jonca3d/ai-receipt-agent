@@ -1,12 +1,13 @@
 from receiptflow.graph.workflow import create_workflow
 from receiptflow.graph.state import ReceiptState
+from receiptflow.services.persist_service import persist_confirmed_receipt
 from sqlmodel import Session, select
 
 from receiptflow.db.models import Receipt
 
 
 def test_workflow_happy_path(in_memory_db):
-    workflow = create_workflow()
+    workflow = create_workflow(with_checkpointer=False)
 
     initial_state = ReceiptState(
         input_data={
@@ -24,7 +25,11 @@ def test_workflow_happy_path(in_memory_db):
     assert result["json_valid"] is True
     assert result["is_total_matched"] is True
     assert "final_result" in result
-    assert result.get("receipt_id") is not None
+    assert result.get("receipt_id") is None
+
+    result["user_confirmed"] = True
+    ids = persist_confirmed_receipt(result)
+    assert ids.get("receipt_id") is not None
 
     import receiptflow.db.database as database_module
 

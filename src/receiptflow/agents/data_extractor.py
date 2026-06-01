@@ -1,6 +1,7 @@
 import json
 from decimal import Decimal
 
+from receiptflow.agents._prompts import merge_prompt_tracking
 from receiptflow.agents._text import get_receipt_text
 from receiptflow.graph.state import ReceiptState
 from receiptflow.llm.llm_response_schemas import ItemsExtractionResponse
@@ -65,4 +66,5 @@ def extract_items_json(state: ReceiptState) -> dict:
     return {
         "extracted_json": [_item_to_dict(i) for i in result.items],
         "extraction_attempts": attempts + 1,
+        **merge_prompt_tracking(state, "extract_items", prompt, model),
     }

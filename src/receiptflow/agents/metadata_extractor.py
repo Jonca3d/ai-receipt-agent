@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from receiptflow.agents._prompts import merge_prompt_tracking
 from receiptflow.agents._text import get_receipt_text
 from receiptflow.graph.state import ReceiptState
 from receiptflow.llm.llm_response_schemas import ReceiptMetadataResponse
@@ -39,4 +40,5 @@ def extract_receipt_metadata(state: ReceiptState) -> dict:
         "receipt_date_source": "llm",
         "receipt_total_amount": _format_amount(result.receipt_total_amount),
         "currency": result.currency or "RUB",
+        **merge_prompt_tracking(state, "extract_metadata", prompt, model),
     }
